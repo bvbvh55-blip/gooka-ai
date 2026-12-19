@@ -1,0 +1,9 @@
+window.addEventListener("error", (ev) => {
+  const chatBox = document.getElementById("chat");
+  if (chatBox && !chatBox.children.length) {
+    chatBox.innerHTML =
+      '<div style="color:#fca5a5;font-size:0.85rem;">خطأ في السكربت: ' +
+      (ev.message || "غير معروف") +
+      " (السطر " + (ev.lineno || "?") + ")</div>";
+  }
+});
