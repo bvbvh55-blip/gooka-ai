@@ -1,9 +1,522 @@
-window.addEventListener("error", (ev) => {
-  const chatBox = document.getElementById("chat");
-  if (chatBox && !chatBox.children.length) {
-    chatBox.innerHTML =
-      '<div style="color:#fca5a5;font-size:0.85rem;">خطأ في السكربت: ' +
-      (ev.message || "غير معروف") +
-      " (السطر " + (ev.lineno || "?") + ")</div>";
-  }
-});
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f1117" />
+  <title>Gooka AI — v3.1</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --panel: #171a24;
+      --panel-2: #1f2433;
+      --text: #f3f5fa;
+      --muted: #9aa3b8;
+      --accent: #7c5cff;
+      --accent-2: #22c55e;
+      --danger: #ef4444;
+      --border: rgba(255,255,255,0.09);
+      --gold: #f59e0b;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Kufi Arabic", sans-serif;
+    }
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      max-width: 980px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 16px;
+      white-space: nowrap;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(124, 92, 255, 0.2);
+      color: #c4b5fd;
+      border: 1px solid rgba(124, 92, 255, 0.45);
+    }
+    .hdr-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: nowrap;
+    }
+    button, input, textarea, select {
+      font: inherit;
+      color: var(--text);
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      outline: none;
+    }
+    button {
+      padding: 7px 11px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: opacity .15s, transform .1s;
+    }
+    button:active { transform: scale(0.98); }
+    button.primary { background: var(--accent); border-color: transparent; font-weight: 600; }
+    button.danger { background: rgba(239,68,68,0.16); border-color: rgba(239,68,68,0.4); color: #fca5a5; }
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .filter-bar::-webkit-scrollbar { display: none; }
+    .chip {
+      flex: 0 0 auto;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .chip.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: transparent;
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 10px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(23, 26, 36, 0.55);
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 10px 34px 10px 10px;
+      border-radius: 12px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      text-align: right;
+    }
+    .card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .star-btn {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 15px;
+    }
+    .star-btn.fav { color: var(--gold); }
+    .card-name { font-weight: 700; font-size: 14px; }
+    .card-role { font-size: 12px; color: var(--muted); }
+    .chat-wrap {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .msg {
+      max-width: 85%;
+      padding: 10px 13px;
+      border-radius: 14px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 14.5px;
+    }
+    .msg.user {
+      align-self: flex-start;
+      background: var(--accent);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+    .msg.assistant {
+      align-self: flex-end;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+    .composer {
+      display: flex;
+      gap: 8px;
+      padding: 10px 14px 14px;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+    }
+    .composer textarea {
+      flex: 1;
+      resize: none;
+      min-height: 44px;
+      max-height: 130px;
+      padding: 10px 12px;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(0,0,0,0.72);
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 480px;
+      max-height: 88dvh;
+      overflow-y: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .modal label { font-size: 12.5px; color: var(--muted); display: flex; flex-direction: column; gap: 5px; }
+    .modal input, .modal textarea, .modal select { padding: 9px 11px; }
+    .row { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+    .lock-screen {
+      position: fixed;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 20px;
+      background: var(--bg);
+      z-index: 100;
+    }
+    .lock-screen.open { display: flex; }
+  </style>
+</head>
+<body>
+  <div id="lockScreen" class="lock-screen">
+    <h2>قفل Gooka AI</h2>
+    <input id="pinUnlockInput" type="password" inputmode="numeric" maxlength="8" placeholder="أدخل رمز PIN" />
+    <button id="pinUnlockBtn" class="primary">دخول</button>
+  </div>
+
+  <div class="app">
+    <header>
+      <div class="brand">
+        <span>Gooka AI</span>
+        <span class="badge">v3.1</span>
+      </div>
+      <div class="hdr-actions">
+        <button id="keyBtn">المفتاح</button>
+        <button id="dashBtn">لوحة التحكم</button>
+        <button id="clearBtn" class="danger">مسح</button>
+      </div>
+    </header>
+
+    <div id="filterBar" class="filter-bar">
+      <button class="chip active" data-filter="all">الكل</button>
+      <button class="chip" data-filter="fav">المفضلة</button>
+      <button class="chip" data-filter="male">ذكور</button>
+      <button class="chip" data-filter="female">إناث</button>
+    </div>
+
+    <div id="cards" class="cards"></div>
+
+    <div id="chat" class="chat-wrap"></div>
+
+    <form id="composer" class="composer">
+      <textarea id="promptInput" rows="1" placeholder="اكتب رسالتك هنا..."></textarea>
+      <button type="submit" class="primary" id="sendBtn">إرسال</button>
+    </form>
+  </div>
+
+  <div id="modalBackdrop" class="modal-backdrop">
+    <div class="modal" id="modalContent"></div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "gooka_ai_v31_state";
+    const DEFAULT_CHARS = [
+      { id: "gooka", name: "جوكا", gender: "male", role: "رفيق حواري عميق", prompt: "أنت جوكا، شخصية عربية ذكية وهادئة وصادقة في الحوار." },
+      { id: "badr", name: "بدر", gender: "male", role: "مستشار ومحاوري صريح", prompt: "أنت بدر، واضح ومباشر وتحترم خصوصية المستخدم." },
+      { id: "salman", name: "سلمان", gender: "male", role: "سارد وقصصي", prompt: "أنت سلمان، تجيد السرد الأدبي والواقعي بإيجاز." },
+      { id: "ghaim", name: "غيم", gender: "female", role: "شاعرية وعاطفية", prompt: "أنت غيم، رقيقة الأسلوب ومتفهمة للمشاعر." }
+    ];
+
+    const defaultState = () => ({
+      apiKey: "",
+      model: "gemini-2.5-flash",
+      pin: "",
+      gistToken: "",
+      gistId: "",
+      filter: "all",
+      activeCharId: "gooka",
+      favorites: ["gooka"],
+      characters: DEFAULT_CHARS,
+      chats: { gooka: [], بدر: [], سلمان: [], غيم: [] }
+    });
+
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultState();
+        const parsed = JSON.parse(raw);
+        return { ...defaultState(), ...parsed, characters: parsed.characters?.length ? parsed.characters : DEFAULT_CHARS };
+      } catch {
+        return defaultState();
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function currentChar() {
+      return state.characters.find(c => c.id === state.activeCharId) || state.characters[0];
+    }
+
+    function renderFilters() {
+      document.querySelectorAll("#filterBar .chip").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.filter === state.filter);
+      });
+    }
+
+    function renderCards() {
+      const wrap = document.getElementById("cards");
+      const list = state.characters.filter(c => {
+        if (state.filter === "fav") return state.favorites.includes(c.id);
+        if (state.filter === "male") return c.gender === "male";
+        if (state.filter === "female") return c.gender === "female";
+        return true;
+      });
+      wrap.innerHTML = "";
+      list.forEach(c => {
+        const card = document.createElement("div");
+        card.className = "card" + (c.id === state.activeCharId ? " active" : "");
+        const isFav = state.favorites.includes(c.id);
+
+        const star = document.createElement("button");
+        star.type = "button";
+        star.className = "star-btn" + (isFav ? " fav" : "");
+        star.textContent = isFav ? "★" : "☆";
+        star.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (isFav) state.favorites = state.favorites.filter(id => id !== c.id);
+          else state.favorites.push(c.id);
+          saveState();
+          renderCards();
+        });
+
+        const name = document.createElement("div");
+        name.className = "card-name";
+        name.textContent = c.name;
+
+        const role = document.createElement("div");
+        role.className = "card-role";
+        role.textContent = c.role;
+
+        card.append(star, name, role);
+        card.addEventListener("click", () => {
+          state.activeCharId = c.id;
+          saveState();
+          renderCards();
+          renderChat();
+        });
+        wrap.appendChild(card);
+      });
+    }
+
+    function renderChat() {
+      const chat = document.getElementById("chat");
+      const ch = currentChar();
+      const msgs = state.chats[ch.id] || [];
+      chat.innerHTML = "";
+      if (!msgs.length) {
+        const empty = document.createElement("div");
+        empty.className = "msg assistant";
+        empty.textContent = `بدأت الجلسة مع ${ch.name}. أضف مفتاح Gemini API من «المفتاح» ثم أرسل رسالتك.`;
+        chat.appendChild(empty);
+        return;
+      }
+      msgs.forEach(m => {
+        const div = document.createElement("div");
+        div.className = "msg " + (m.role === "user" ? "user" : "assistant");
+        div.textContent = m.text;
+        chat.appendChild(div);
+      });
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    function openModal(html) {
+      const backdrop = document.getElementById("modalBackdrop");
+      const box = document.getElementById("modalContent");
+      box.innerHTML = html;
+      backdrop.classList.add("open");
+    }
+
+    function closeModal() {
+      document.getElementById("modalBackdrop").classList.remove("open");
+    }
+
+    document.getElementById("modalBackdrop").addEventListener("click", (e) => {
+      if (e.target.id === "modalBackdrop") closeModal();
+    });
+
+    document.getElementById("filterBar").addEventListener("click", (e) => {
+      const chip = e.target.closest(".chip");
+      if (!chip) return;
+      state.filter = chip.dataset.filter;
+      saveState();
+      renderFilters();
+      renderCards();
+    });
+
+    document.getElementById("keyBtn").addEventListener("click", () => {
+      openModal(`
+        <h3>إعداد مفتاح Gemini API</h3>
+        <label>المفتاح (يُحفظ محلياً فقط)
+          <input id="apiKeyInput" type="password" value="${escapeAttr(state.apiKey)}" placeholder="AIza..." />
+        </label>
+        <label>النموذج
+          <input id="modelInput" type="text" value="${escapeAttr(state.model)}" />
+        </label>
+        <div class="row">
+          <button type="button" onclick="closeModal()">إلغاء</button>
+          <button type="button" class="primary" id="saveKeyBtn">حفظ</button>
+        </div>
+      `);
+      document.getElementById("saveKeyBtn").addEventListener("click", () => {
+        state.apiKey = document.getElementById("apiKeyInput").value.trim();
+        state.model = document.getElementById("modelInput").value.trim() || "gemini-2.5-flash";
+        saveState();
+        closeModal();
+      });
+    });
+
+    document.getElementById("dashBtn").addEventListener("click", () => {
+      openModal(`
+        <h3>لوحة التحكم والنسخ الاحتياطي</h3>
+        <label>رمز PIN للقفل المحلي (اتركه فارغاً للتعطيل)
+          <input id="pinInput" type="password" inputmode="numeric" value="${escapeAttr(state.pin)}" />
+        </label>
+        <label>GitHub Gist Token
+          <input id="gistTokenInput" type="password" value="${escapeAttr(state.gistToken)}" />
+        </label>
+        <label>Gist ID
+          <input id="gistIdInput" type="text" value="${escapeAttr(state.gistId)}" />
+        </label>
+        <div class="row">
+          <button type="button" id="exportBtn">تصدير JSON</button>
+          <button type="button" id="importBtn">استيراد JSON</button>
+          <input id="importFile" type="file" accept="application/json" style="display:none" />
+        </div>
+        <div class="row">
+          <button type="button" onclick="closeModal()">إغلاق</button>
+          <button type="button" class="primary" id="saveDashBtn">حفظ الإعدادات</button>
+        </div>
+      `);
+      document.getElementById("saveDashBtn").addEventListener("click", () => {
+        state.pin = document.getElementById("pinInput").value.trim();
+        state.gistToken = document.getElementById("gistTokenInput").value.trim();
+        state.gistId = document.getElementById("gistIdInput").value.trim();
+        saveState();
+        closeModal();
+      });
+      document.getElementById("exportBtn").addEventListener("click", () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "gooka-ai-v3.1-backup.json";
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+      const fileInput = document.getElementById("importFile");
+      document.getElementById("importBtn").addEventListener("click", () => fileInput.click());
+      fileInput.addEventListener("change", async () => {
+        const file = fileInput.files?.[0];
+        if (!file) return;
+        try {
+          const data = JSON.parse(await file.text());
+          state = { ...defaultState(), ...data };
+          saveState();
+          renderFilters();
+          renderCards();
+          renderChat();
+          closeModal();
+        } catch {
+          alert("ملف JSON غير صالح");
+        }
+      });
+    });
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      const ch = currentChar();
+      state.chats[ch.id] = [];
+      saveState();
+      renderChat();
+    });
+
+    document.getElementById("composer").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("promptInput");
+      const text = input.value.trim();
+      if (!text) return;
+
+      const ch = currentChar();
+      state.chats[ch.id] = state.chats[ch.id] || [];
+      state.chats[ch.id].push({ role: "user", text });
+      input.value = "";
+      saveState();
+      renderChat();
+
+      if (!state.apiKey) {
+        state.chats[ch.id].push({ role: "assistant", text: "يرجى إدخال مفتاح Gemini API أولاً من زر «المفتاح»." });
+        saveState();
+        renderChat();
+        return;
+      }
+
+      const assistantMsg = { role: "assistant", text: "..." };
+      state.chats[ch
